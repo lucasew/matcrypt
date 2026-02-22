@@ -1,0 +1,61 @@
+name: Autorelease
+
+on:
+  push:
+    branches: ["master", "main"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  autorelease:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install mise
+        uses: jdx/mise-action@v2
+        with:
+          install: true
+
+      - name: Install dependencies
+        run: mise run install
+
+      - name: Codegen
+        run: mise run codegen
+
+      - name: Check for changes
+        id: git-check
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changes=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create Pull Request
+        if: steps.git-check.outputs.changes == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          title: "chore: update generated code"
+          body: "Automated PR to update generated code."
+          branch: "chore/codegen-update"
+
+      - name: CI
+        run: mise run ci
+
+      - name: Release
+        if: (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+             gh release create ${{ github.ref_name }} --generate-notes matcrypt matcrypt.py
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+             TAG=v$(date +'%Y%m%d%H%M%S')
+             gh release create $TAG --generate-notes matcrypt matcrypt.py
+          fi
