@@ -1,0 +1,7 @@
+[tools]
+python = "3.12"
+ruff = "0.4.4"
+
+[tasks]
+lint = "ruff check ."
+fmt = "ruff format ."
